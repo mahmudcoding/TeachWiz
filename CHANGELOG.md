@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-04
+
+### Fixed
+- The Saved page is now linked from the top menu on every page. Before, only the bottom bar on phone-sized screens linked to it, so desktop users could not find it.
+- Screens between 641 and 1000 px wide (tablets, narrow windows) had no menu at all, because the top menu was hidden there and the bottom bar only appeared on phones. The bottom bar now shows there too.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
@@ -34,7 +40,8 @@ First version, built by team PATRIOTS for the midterm.
 - Uzbek, Russian and English interface, with responsive pages for phone, tablet and desktop.
 - CI pipeline that runs the tests on pushes to main and on pull requests.
 
-[Unreleased]: https://github.com/mahmudcoding/TeachWiz/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mahmudcoding/TeachWiz/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/mahmudcoding/TeachWiz/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mahmudcoding/TeachWiz/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mahmudcoding/TeachWiz/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mahmudcoding/TeachWiz/releases/tag/v0.1.0
