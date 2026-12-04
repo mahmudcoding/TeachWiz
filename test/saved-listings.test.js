@@ -70,3 +70,21 @@ test('the Saved page loads its scripts and every card gets a Save button', async
     assert.ok((await response.text()).includes(text), path);
   }
 });
+
+test('every page links to the Saved page from its top menu', async (t) => {
+  const f = await fixture(t);
+  for (const path of ['/', '/search', '/listing', '/centers/bright-minds', '/login', '/account', '/saved', '/for-centers']) {
+    const html = await (await fetch(`${f.base}${path}`)).text();
+    const menu = html.match(/<nav class="site-nav"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
+    assert.match(menu, /<a href="\/saved"( aria-current="page")?>/, path);
+    assert.equal(menu.includes('aria-current="page">Saved'), path === '/saved', path);
+  }
+});
+
+test('wherever the top menu is hidden, the bottom bar with Saved is shown', async () => {
+  const css = await readFile(new URL('../public/ui.css', import.meta.url), 'utf8');
+  const blocks = [...css.matchAll(/@media \(max-width: (\d+)px\) \{([\s\S]*?)\n\}/g)];
+  const hidesMenu = blocks.filter(([, , body]) => /\.site-nav \{ display: none; \}/.test(body));
+  assert.ok(hidesMenu.length > 0);
+  for (const [, width, body] of hidesMenu) assert.match(body, /\.tabbar \{ display: flex; \}/, `max-width ${width}px`);
+});

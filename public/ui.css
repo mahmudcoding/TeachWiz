@@ -301,7 +301,9 @@ a:hover { color: var(--brand); }
 /* Tablet */
 @media (max-width: 1000px) {
   .site-header { padding: 14px 24px; }
+  /* The top menu is hidden from here down, so the bottom bar takes over (on phones as well). */
   .site-nav { display: none; }
+  .tabbar { display: flex; }
   .header-actions { gap: 10px; }
   .search-page { padding: 20px 24px; gap: 16px; }
   .search-bar { flex-wrap: nowrap; gap: 10px; background: none; border: 0; padding: 0; }
