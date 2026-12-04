@@ -32,8 +32,25 @@
         </div>
         <form id="auth-form" class="stack">
           <label class="field" for="email">Email address<input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" maxlength="254" required></label>
-          <label class="field" for="password">Password<input id="password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="256" aria-describedby="password-hint" required></label>
-          <p class="hint" id="password-hint">Use 8–128 characters. Spaces are welcome.</p>
+          <label class="field" for="password">
+            Password
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              minlength="8"
+              maxlength="256"
+              aria-describedby="password-hint"
+              required
+            >
+          </label>
+          <p class="hint" id="password-hint">
+            Use at least 8 characters. Numbers are welcome.
+          </p>
+          <a href="/forgot-password" class="forgot-password">
+            Forgot password?
+          </a>
           <button class="btn btn-primary" id="submit" type="submit" data-no-i18n>Sign in</button>
         </form>
         <p class="hint" id="access-note" data-no-i18n></p>
