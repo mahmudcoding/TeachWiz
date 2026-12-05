@@ -3,12 +3,18 @@ import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { openStore } from './store.js';
-import { credentials, hashPassword, verifyPassword } from './password.js';
+import { credentials, resetRequest, resetCompletion, hashPassword, verifyPassword } from './password.js';
 import { requirePermission } from './access.js';
 import { applicationInput, reviewInput, listingInput, listingUpdateInput, listingDeleteInput, ratingInput, trialRequestInput, trialResponseInput } from './verification.js';
 import { catalogQuery } from './catalog.js';
 
 const SESSION_SECONDS = 86_400;
+const RESET_MINUTES = 30;
+const RESET_SENT = 'If an account exists for that email, we have sent a link to reset its password.';
+const RESET_INVALID = 'This reset link is invalid or has expired. Request a new one.';
+// Without an email provider, reset links are written to the server log. Pass sendPasswordReset to deliver them.
+const logResetLink = ({ email, url, expiresInMinutes }) =>
+  console.log(`Password reset link for ${email} (valid for ${expiresInMinutes} minutes): ${url}`);
 const files = new Map([
   ['/', ['home.html', 'text/html; charset=utf-8']],
   ['/search', ['search.html', 'text/html; charset=utf-8']],
@@ -26,6 +32,9 @@ const files = new Map([
   ['/login/student', ['login.html', 'text/html; charset=utf-8']],
   ['/login/representative', ['login.html', 'text/html; charset=utf-8']],
   ['/login/admin', ['login.html', 'text/html; charset=utf-8']],
+  ['/forgot-password', ['forgot-password.html', 'text/html; charset=utf-8']],
+  ['/reset-password', ['reset-password.html', 'text/html; charset=utf-8']],
+  ['/password-reset.js', ['password-reset.js', 'text/javascript; charset=utf-8']],
   ['/account', ['account.html', 'text/html; charset=utf-8']],
   ['/saved', ['saved.html', 'text/html; charset=utf-8']],
   ['/for-centers', ['for-centers.html', 'text/html; charset=utf-8']],
@@ -47,6 +56,8 @@ const apiRoutes = new Map([
   ['/api/auth/signup', { method: 'POST', public: true }],
   ['/api/auth/login', { method: 'POST', public: true }],
   ['/api/auth/logout', { method: 'POST', public: true }],
+  ['/api/auth/forgot-password', { method: 'POST', public: true }],
+  ['/api/auth/reset-password', { method: 'POST', public: true }],
   ['/api/auth/session', { method: 'GET', permission: 'account:read' }],
   ['/api/workspaces/student', { method: 'GET', permission: 'workspace:student', workspace: 'student' }],
   ['/api/workspaces/representative', { method: 'GET', permission: 'workspace:representative', workspace: 'representative' }],
@@ -90,7 +101,7 @@ async function readJson(req) {
   }
 }
 
-export async function createApp({ store, origin, secure = false, now = Date.now }) {
+export async function createApp({ store, origin, secure = false, now = Date.now, sendPasswordReset = logResetLink }) {
   const configured = new URL(origin);
   if (configured.origin !== origin || !['http:', 'https:'].includes(configured.protocol)
       || (secure && configured.protocol !== 'https:')) throw new Error('Invalid APP_ORIGIN.');
@@ -225,6 +236,40 @@ export async function createApp({ store, origin, secure = false, now = Date.now 
       if (!ipAllowed) {
         res.setHeader('Retry-After', '600');
         return json(res, 429, { error: 'Too many attempts. Try again in 10 minutes.' });
+      }
+      if (path === '/api/auth/forgot-password') {
+        let input;
+        try { input = resetRequest(body); } catch (error) { return json(res, 400, { error: error.message }); }
+        if (!store.allowAttempt(`reset:${input.email}`, 3, now())) {
+          res.setHeader('Retry-After', '600');
+          return json(res, 429, { error: 'Too many attempts. Try again in 10 minutes.' });
+        }
+        // The response is the same whether or not the account exists, and delivery is not awaited,
+        // so neither the body nor the timing reveals which emails are registered.
+        const found = store.findUser(input.email);
+        if (found) {
+          const token = randomBytes(32).toString('hex');
+          const time = now();
+          store.createPasswordReset(token, found.id, time + RESET_MINUTES * 60_000, time);
+          const url = `${origin}/reset-password#token=${token}`;
+          Promise.resolve()
+            .then(() => sendPasswordReset({ email: found.email, url, expiresInMinutes: RESET_MINUTES }))
+            .catch((error) => console.error(`Could not send a password reset email: ${error.message}`));
+        }
+        return json(res, 202, { message: RESET_SENT });
+      }
+      if (path === '/api/auth/reset-password') {
+        let input;
+        try { input = resetCompletion(body); } catch (error) { return json(res, 400, { error: error.message }); }
+        if (activeHashes >= 2) return json(res, 503, { error: 'Sign-in is busy. Please try again shortly.' });
+        activeHashes++;
+        let user;
+        try {
+          user = store.resetPassword(input.token, await hashPassword(input.password), now());
+        } finally { activeHashes--; }
+        if (!user) return json(res, 400, { error: RESET_INVALID });
+        store.clearAttempts(`email:${user.email}`);
+        return json(res, 200, { reset: true });
       }
       let input;
       try { input = credentials(body); } catch (error) { return json(res, 400, { error: error.message }); }

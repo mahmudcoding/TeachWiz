@@ -45,8 +45,22 @@ All write requests require an `Origin` header equal to `APP_ORIGIN` and `Content
 | POST | `/api/auth/login` | Same input; creates a new session and revokes the session presented in the request (200) |
 | GET | `/api/auth/session` | Returns `{ user: { id, email, role } }`, or 401 |
 | POST | `/api/auth/logout` | `{}`; destroys the presented session and clears its cookie (204, idempotent) |
+| POST | `/api/auth/forgot-password` | `{ "email": "you@example.com" }`; sends a reset link if the account exists. Always answers 202 with the same message |
+| POST | `/api/auth/reset-password` | `{ "token": "…", "password": "a new passphrase" }`; sets the new password and signs the account out everywhere (200), or 400 for an unknown, used or expired link |
 
 Emails are trimmed and treated case-insensitively. Passwords are preserved exactly (including spaces). Roles are read from the database and cannot be submitted during registration. Other devices retain their sessions when one device logs out.
+
+### Forgotten passwords
+
+**Forgot password?** on the sign-in page opens `/forgot-password`. The user enters their email and gets a link to `/reset-password#token=…`, where they choose a new password. The link:
+
+- works once and expires after 30 minutes; requesting another link cancels the previous one;
+- is built from `APP_ORIGIN`, never from the request's `Host` header, and keeps the token in the URL fragment so it is not sent to the server with the page request or written to access logs;
+- is stored only as a SHA-256 digest in the `password_resets` table.
+
+Saving a new password signs the account out on every device and lifts the sign-in lockout for that email. The forgot-password answer is identical whether or not the account exists, and email delivery is not awaited, so the endpoint does not reveal which emails are registered. Each email address can request 3 links per 10 minutes; requests also count towards the per-IP limit.
+
+**Email delivery:** TeachWiz does not include an email provider yet. By default the server writes each reset link to its log (`Password reset link for … : http://…`), which is what you use locally and in `npm run demo`. To send real email, pass a `sendPasswordReset({ email, url, expiresInMinutes })` function to `createApp` in `src/server.js` that calls your provider. Until then, anyone who can read the production server log can reset any account, so restrict log access.
 
 ## Role-based access
 
@@ -111,7 +125,7 @@ SQLite schema version 6 is applied automatically at startup to fresh and version
 - Auth attempts are limited to 10 per normalized email and 30 per socket IP in a 10-minute window. Limits are stored in SQLite and survive process restarts. Forwarded IP headers are deliberately ignored. Behind a reverse proxy, all requests share its IP limit: configure a trusted edge limiter before internet deployment rather than trusting arbitrary headers.
 - The default listener is `127.0.0.1:3000`. `PORT`, `HOST`, `DATABASE_PATH`, and `APP_ORIGIN` configure the server. In production set `NODE_ENV=production` and an explicit HTTPS `APP_ORIGIN`; insecure production origins fail startup. Production cookies have `Secure` and the `__Host-` prefix. Terminate TLS at a trusted proxy.
 - Keep the SQLite file on a persistent local disk, restrict service-account access, and back it up securely. Use one application instance for this MVP. Multi-host deployment requires shared storage and rate limiting designed for that topology.
-- Authentication, role-based API access and manual representative verification are implemented. Email verification, password recovery, MFA, and production deployment are separate follow-ups.
+- Authentication, password reset links, role-based API access and manual representative verification are implemented. Email delivery of reset links, email verification, MFA, and production deployment are separate follow-ups.
 
 ## Layout
 

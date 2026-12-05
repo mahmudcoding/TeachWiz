@@ -128,7 +128,7 @@ test('trial request input is validated and unknown fields are rejected', async (
   ]) await expectStatus(await call(f, 'trials/respond', owner, body), 400);
 });
 
-test('schema v5 databases migrate to v6, and newer schemas are refused', async (t) => {
+test('schema v5 databases migrate forward with trial requests, and newer schemas are refused', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'teachwiz-trials-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const filename = join(dir, 'app.sqlite');
@@ -146,8 +146,8 @@ test('schema v5 databases migrate to v6, and newer schemas are refused', async (
   migrated.close();
 
   const check = new DatabaseSync(filename);
-  assert.equal(check.prepare('PRAGMA user_version').get().user_version, 6);
-  check.exec('PRAGMA user_version = 7');
+  assert.equal(check.prepare('PRAGMA user_version').get().user_version, 7);
+  check.exec('PRAGMA user_version = 8');
   check.close();
   assert.throws(() => openStore(filename), /newer than this application/);
 });
