@@ -53,6 +53,7 @@ function setMode(next) {
   setCopy('form-title', signup ? page.signup : page.title);
   setCopy('form-subtitle', signup ? page.note : page.description);
   byId('access-note').hidden = signup;
+  byId('forgot-link').hidden = signup;
   document.title = `${t(signup ? page.signup : page.title)} — TeachWiz`;
   byId('password').autocomplete = signup ? 'new-password' : 'current-password';
   byId('password').value = '';

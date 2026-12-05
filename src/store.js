@@ -14,7 +14,7 @@ export function openStore(filename = resolve('data/teachwiz.sqlite')) {
   if (filename !== ':memory:') chmodSync(filename, 0o600);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   const version = db.prepare('PRAGMA user_version').get().user_version;
-  if (version > 6) {
+  if (version > 7) {
     db.close();
     throw new Error('Database schema is newer than this application.');
   }
@@ -155,6 +155,33 @@ export function openStore(filename = resolve('data/teachwiz.sqlite')) {
     COMMIT;
   `);
 
+  // 0.6.0: single-use password reset links. Only a SHA-256 digest of each token is stored.
+  if (version < 7) db.exec(`
+    BEGIN IMMEDIATE;
+    CREATE TABLE IF NOT EXISTS password_resets (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id);
+    CREATE INDEX IF NOT EXISTS password_resets_expiry ON password_resets(expires_at);
+    PRAGMA user_version = 7;
+    COMMIT;
+  `);
+
+  const transaction = (work) => {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  };
+
   return {
     ...providerStore(db),
     ...catalogStore(db),
@@ -188,6 +215,26 @@ export function openStore(filename = resolve('data/teachwiz.sqlite')) {
         .get(digest(token), now);
     },
     deleteSession: (token) => db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(token)),
+    // A new link replaces any earlier one for the same account, so only the latest email works.
+    createPasswordReset(token, userId, expiresAt, now) {
+      transaction(() => {
+        db.prepare('DELETE FROM password_resets WHERE user_id = ? OR expires_at <= ?').run(userId, now);
+        db.prepare('INSERT INTO password_resets VALUES (?, ?, ?, ?)').run(digest(token), userId, expiresAt, now);
+      });
+    },
+    // Consumes the token, sets the new password and signs the account out everywhere, atomically.
+    // Returns the user, or null when the token is unknown, already used or expired.
+    resetPassword(token, passwordHash, now) {
+      return transaction(() => {
+        const reset = db.prepare('DELETE FROM password_resets WHERE token_hash = ? RETURNING user_id, expires_at')
+          .get(digest(token));
+        if (!reset || reset.expires_at <= now) return null;
+        db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, reset.user_id);
+        db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(reset.user_id);
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reset.user_id);
+        return db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(reset.user_id);
+      });
+    },
     allowAttempt(key, maxAttempts, now, windowMs = 600_000) {
       db.prepare('DELETE FROM auth_limits WHERE expires_at <= ?').run(now);
       const row = db.prepare(`INSERT INTO auth_limits VALUES (?, 1, ?)
@@ -195,5 +242,6 @@ export function openStore(filename = resolve('data/teachwiz.sqlite')) {
         .get(digest(key), now + windowMs);
       return row.attempts <= maxAttempts;
     },
+    clearAttempts: (key) => db.prepare('DELETE FROM auth_limits WHERE key = ?').run(digest(key)),
   };
 }
