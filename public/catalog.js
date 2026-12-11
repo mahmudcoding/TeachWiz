@@ -1,5 +1,5 @@
-import { preparationCategories, skillLevels, instructionLanguages, deliveryModes } from './catalog-options.js';
-import { node, listingCard, listingDetails } from './catalog-view.js';
+import { node, listingCard, listingDetails, option, tf, tn, translated } from './catalog-view.js';
+import { t } from './i18n.js';
 import { trialPanel } from './trials.js';
 
 const page = document.querySelector('[data-catalog]');
@@ -9,11 +9,18 @@ const list = document.getElementById('catalog-list');
 const form = document.getElementById('catalog-form');
 let pending;
 let requestNumber = 0;
+let shown = null; // the last successful response, drawn again when the language changes
+
+// Text this script translates itself; i18n.js must not swap it for an earlier message's translation.
+function setText(element, text) {
+  element.removeAttribute('data-i18n-auto-key');
+  translated(element).textContent = text;
+}
 
 function empty(title, description) {
-  const box = node('div', '', 'panel catalog-empty');
+  const box = translated(node('div', '', 'panel catalog-empty'));
   box.append(node('span', '⌕', 'empty-icon'), node('h3', title), node('p', description, 'muted'));
-  const action = node('a', 'Browse all listings', 'btn'); action.href = '/search'; box.append(action);
+  const action = node('a', t('search_browse_all'), 'btn'); action.href = '/search'; box.append(action);
   return box;
 }
 
@@ -32,22 +39,34 @@ function restoreControls() {
       input.value = value;
     }
   }
-  const active = document.getElementById('active-filters'); active.replaceChildren();
+  filterChips();
+  document.getElementById('quick-rating').setAttribute('aria-pressed', String(params.get('minRating') === '4.5'));
+  document.getElementById('quick-online').setAttribute('aria-pressed', String(params.getAll('mode').includes('online')));
+}
+
+// The removable chips for active filters, and the filter count on the toggle.
+function filterChips() {
+  const params = new URLSearchParams(location.search);
+  const groups = { category: 'prep', level: 'level', language: 'language', mode: 'mode' };
+  const types = { tutors: 'nav_tutors', centers: 'nav_centers', courses: 'nav_courses' };
+  const active = translated(document.getElementById('active-filters')); active.replaceChildren();
   for (const [key, value] of params) {
     if (!value || key === 'page' || key === 'sort') continue;
-    const labels = { category: preparationCategories, level: skillLevels, language: instructionLanguages, mode: deliveryModes, type: { tutors: 'Tutors', centers: 'Centers', courses: 'Courses' } };
-    const title = labels[key]?.[value] || (key === 'minFee' ? `From ${value} UZS/month` : key === 'maxFee' ? `Up to ${value} UZS/month` : key === 'minRating' ? `${value}+ ★` : value);
+    const title = groups[key] ? option(groups[key], value)
+      : key === 'type' && types[value] ? t(types[value])
+      : key === 'minFee' ? tf('search_chip_min_fee', { value })
+      : key === 'maxFee' ? tf('search_chip_max_fee', { value })
+      : key === 'minRating' ? `${value}+ ★` : value;
     const chip = node('button', `${title} ×`, 'chip');
-    chip.type = 'button'; chip.setAttribute('aria-label', `Remove ${key}: ${value}`);
+    chip.type = 'button'; chip.setAttribute('aria-label', tf('search_chip_remove', { value: title }));
     chip.addEventListener('click', () => {
       const next = new URLSearchParams(location.search);
       next.delete(key, value); if (key === 'city') next.delete('district'); next.delete('page'); navigate(next);
     });
     active.append(chip);
   }
-  document.getElementById('filter-toggle').textContent = `Filters${active.childElementCount ? ` (${active.childElementCount})` : ''}`;
-  document.getElementById('quick-rating').setAttribute('aria-pressed', String(params.get('minRating') === '4.5'));
-  document.getElementById('quick-online').setAttribute('aria-pressed', String(params.getAll('mode').includes('online')));
+  const count = active.childElementCount;
+  setText(document.getElementById('filter-toggle'), count ? tf('search_filters_count', { count }) : t('search_filters'));
 }
 
 function locations(available) {
@@ -75,7 +94,7 @@ function navigate(params) {
 }
 
 function pagination(result) {
-  const nav = document.getElementById('catalog-pagination'); nav.replaceChildren();
+  const nav = translated(document.getElementById('catalog-pagination')); nav.replaceChildren();
   if (result.pages < 2 && result.page === 1) return;
   const addLink = (label, pageNumber) => {
     const params = new URLSearchParams(location.search); params.set('page', pageNumber);
@@ -86,16 +105,41 @@ function pagination(result) {
     });
     nav.append(link);
   };
-  if (result.page > 1) addLink('Previous', result.page - 1);
-  nav.append(node('span', `Page ${result.page} of ${Math.max(1, result.pages)}`, 'muted'));
-  if (result.page < result.pages) addLink('Next', result.page + 1);
+  if (result.page > 1) addLink(t('search_previous'), result.page - 1);
+  nav.append(node('span', tf('search_page_of', { page: result.page, pages: Math.max(1, result.pages) }), 'muted'));
+  if (result.page < result.pages) addLink(t('search_next'), result.page + 1);
+}
+
+// Draws a loaded response in the current language.
+function render(result) {
+  if (mode === 'listing') {
+    const detail = document.getElementById('listing-detail');
+    const panel = detail.querySelector('.trial-panel');
+    detail.replaceChildren(listingDetails(result.listing));
+    // A redraw keeps the trial request form and what the student typed, above the phone contact bar.
+    if (panel) detail.insertBefore(panel, detail.querySelector('.listing-contact-bar'));
+    document.title = `${result.listing.providerName} — TeachWiz`;
+    setText(status, '');
+    return;
+  }
+  list.replaceChildren(...(mode === 'home' ? result.listings.slice(0, 3) : result.listings).map(listingCard));
+  if (!result.listings.length) list.append(empty(t('search_empty_title'), t(result.total ? 'search_empty_page' : 'search_empty_hint')));
+  if (mode === 'search') {
+    setText(document.getElementById('results-title'), tn('search_results', result.total));
+    const from = (result.page - 1) * result.pageSize + 1;
+    const to = Math.min(result.page * result.pageSize, result.total);
+    setText(status, result.listings.length ? tn('search_showing', result.total, { from, to, total: result.total })
+      : result.total ? tf('search_none_on_page', { total: result.total }) : t('search_none'));
+    locations(result.locations);
+    pagination(result);
+  } else setText(status, '');
 }
 
 async function load() {
   pending?.abort(); pending = new AbortController();
   const current = ++requestNumber;
   const results = document.getElementById('catalog-results') || page;
-  results.setAttribute('aria-busy', 'true'); status.textContent = 'Loading listings…';
+  results.setAttribute('aria-busy', 'true'); setText(status, t(mode === 'listing' ? 'listing_loading' : 'search_loading'));
   list?.replaceChildren();
   document.getElementById('catalog-pagination')?.replaceChildren();
   let url = `/api/catalog${mode === 'search' ? location.search : '?sort=newest'}`;
@@ -103,36 +147,34 @@ async function load() {
   try {
     const response = await fetch(url, { signal: pending.signal });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not load listings.');
+    if (!response.ok) throw new Error(mode === 'listing' && response.status === 404 ? t('listing_not_found') : result.error || 'Could not load listings.');
     if (current !== requestNumber) return;
+    shown = result;
+    render(result);
     if (mode === 'listing') {
       const detail = document.getElementById('listing-detail');
-      detail.replaceChildren(listingDetails(result.listing));
-      document.title = `${result.listing.providerName} — TeachWiz`;
       // Above the phone contact bar, which sticks to the bottom of the listing.
       trialPanel(result.listing).then((panel) => {
         if (current === requestNumber) detail.insertBefore(panel, detail.querySelector('.listing-contact-bar'));
       });
-      status.textContent = ''; return;
     }
-    for (const item of mode === 'home' ? result.listings.slice(0, 3) : result.listings) list.append(listingCard(item));
-    if (!result.listings.length) list.append(empty('No listings found', result.total ? 'There are no listings on this page. Try the previous page.' : 'Try a different subject or remove a filter to widen your search.'));
-    if (mode === 'search') {
-      document.getElementById('results-title').textContent = `${result.total} ${result.total === 1 ? 'result' : 'results'}`;
-      status.textContent = result.listings.length ? `Showing ${(result.page - 1) * result.pageSize + 1}–${Math.min(result.page * result.pageSize, result.total)} of ${result.total} verified listings.` : result.total ? `No listings on this page. ${result.total} listings match your search.` : 'No listings match your search.';
-      locations(result.locations);
-      pagination(result);
-    } else status.textContent = '';
   } catch (error) {
     if (error.name === 'AbortError' || current !== requestNumber) return;
-    status.textContent = error instanceof TypeError ? 'Could not connect. Check your connection and try again.' : error.message;
-    if (mode === 'search') document.getElementById('results-title').textContent = 'Search unavailable';
-    const retry = node('button', 'Try again', 'btn'); retry.type = 'button'; retry.addEventListener('click', load);
+    shown = null;
+    setText(status, error instanceof TypeError ? t('search_connection_error') : error.message);
+    if (mode === 'search') setText(document.getElementById('results-title'), t('search_unavailable'));
+    const retry = node('button', t('search_try_again'), 'btn'); retry.type = 'button'; retry.addEventListener('click', load);
     status.append(document.createTextNode(' '), retry);
   } finally {
     if (current === requestNumber) results.setAttribute('aria-busy', 'false');
   }
 }
+
+// i18n.js announces a language switch after loading the new dictionary; redraw what this page built.
+document.addEventListener('teachwiz:languagechange', () => {
+  if (mode === 'search') filterChips();
+  if (shown) render(shown);
+});
 
 if (mode === 'search') {
   const submit = () => {
