@@ -9,7 +9,7 @@ const list = document.getElementById('catalog-list');
 const form = document.getElementById('catalog-form');
 let pending;
 let requestNumber = 0;
-let shown = null; // the last successful response, drawn again when the language changes
+let shown = null; // the response on screen, drawn again when the language changes
 
 // Text this script translates itself; i18n.js must not swap it for an earlier message's translation.
 function setText(element, text) {
@@ -136,7 +136,7 @@ function render(result) {
 }
 
 async function load() {
-  pending?.abort(); pending = new AbortController();
+  pending?.abort(); pending = new AbortController(); shown = null;
   const current = ++requestNumber;
   const results = document.getElementById('catalog-results') || page;
   results.setAttribute('aria-busy', 'true'); setText(status, t(mode === 'listing' ? 'listing_loading' : 'search_loading'));
@@ -160,7 +160,6 @@ async function load() {
     }
   } catch (error) {
     if (error.name === 'AbortError' || current !== requestNumber) return;
-    shown = null;
     setText(status, error instanceof TypeError ? t('search_connection_error') : error.message);
     if (mode === 'search') setText(document.getElementById('results-title'), t('search_unavailable'));
     const retry = node('button', t('search_try_again'), 'btn'); retry.type = 'button'; retry.addEventListener('click', load);
@@ -171,9 +170,10 @@ async function load() {
 }
 
 // i18n.js announces a language switch after loading the new dictionary; redraw what this page built.
+// A page still loading or showing an error loads again, so its message comes back in the new language.
 document.addEventListener('teachwiz:languagechange', () => {
   if (mode === 'search') filterChips();
-  if (shown) render(shown);
+  if (shown) render(shown); else load();
 });
 
 if (mode === 'search') {
