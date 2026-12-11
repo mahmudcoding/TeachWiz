@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { isIP } from 'node:net';
 import { openStore } from './store.js';
 import { credentials, resetRequest, resetCompletion, hashPassword, verifyPassword } from './password.js';
 import { requirePermission } from './access.js';
@@ -103,7 +104,24 @@ async function readJson(req) {
   }
 }
 
-export async function createApp({ store, origin, secure = false, now = Date.now, sendPasswordReset = logResetLink }) {
+// TRUST_PROXY: how many reverse proxies sit in front of the app. 0 ignores forwarded headers.
+export function parseTrustProxy(value) {
+  if (value === undefined || value === '') return 0;
+  if (!/^[0-5]$/.test(value)) throw new Error('Invalid TRUST_PROXY: use a whole number from 0 to 5.');
+  return Number(value);
+}
+
+// With N trusted proxies, the client is the entry N places from the right of X-Forwarded-For.
+// Each trusted proxy appends the address it received, so entries on the left can be spoofed and are never used.
+export function clientIp(req, trustProxyHops) {
+  const socketAddress = req.socket.remoteAddress;
+  if (!trustProxyHops) return socketAddress;
+  const forwarded = (req.headers['x-forwarded-for'] || '').split(',').map((entry) => entry.trim());
+  const candidate = forwarded.length >= trustProxyHops ? forwarded[forwarded.length - trustProxyHops] : '';
+  return isIP(candidate) ? candidate : socketAddress;
+}
+
+export async function createApp({ store, origin, secure = false, now = Date.now, sendPasswordReset = logResetLink, trustProxyHops = 0 }) {
   const configured = new URL(origin);
   if (configured.origin !== origin || !['http:', 'https:'].includes(configured.protocol)
       || (secure && configured.protocol !== 'https:')) throw new Error('Invalid APP_ORIGIN.');
@@ -234,7 +252,7 @@ export async function createApp({ store, origin, secure = false, now = Date.now,
         res.writeHead(204);
         return res.end();
       }
-      const ipAllowed = store.allowAttempt(`ip:${req.socket.remoteAddress}`, 30, now());
+      const ipAllowed = store.allowAttempt(`ip:${clientIp(req, trustProxyHops)}`, 30, now());
       if (!ipAllowed) {
         res.setHeader('Retry-After', '600');
         return json(res, 429, { error: 'Too many attempts. Try again in 10 minutes.' });
@@ -312,7 +330,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (secure && !process.env.APP_ORIGIN) throw new Error('APP_ORIGIN is required in production.');
   const origin = process.env.APP_ORIGIN || `http://localhost:${port}`;
   const store = openStore(process.env.DATABASE_PATH);
-  const server = await createApp({ store, origin, secure });
+  const server = await createApp({ store, origin, secure, trustProxyHops: parseTrustProxy(process.env.TRUST_PROXY) });
   server.listen(port, process.env.HOST || '127.0.0.1', () => console.log(`TeachWiz listening on ${origin}`));
   const shutdown = () => server.close(() => { store.close(); process.exit(0); });
   process.once('SIGINT', shutdown);
