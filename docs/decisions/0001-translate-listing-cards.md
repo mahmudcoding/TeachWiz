@@ -1,7 +1,7 @@
 # 0001: Translate listing cards and listing pages
 
 CS363 week 13 lab: the engineering decision-making process.
-Status: **predictions recorded before implementation** (this file's first commit marks the start).
+Status: **implemented and measured.** The predictions in sections 4–5 were committed before any code (commit ce78e6a); section 6 was added afterwards.
 Branch: `fix/i18n-listing-cards`, started from `main` at 3b7728e (release 0.6.0).
 
 ## 1. Feature and weakness
@@ -69,6 +69,41 @@ Predictions for D, written before any code:
 | Untranslated interface text in Russian | under 5% on both pages |
 | Main risks | the automatic translator rewriting text that is already translated; redrawing on language change |
 
-## 6. Monitoring
+## 6. Monitoring: predicted vs actual
 
-To be filled in after the implementation: actual time from the commit log, lines changed, test results, the same Russian measurement, and whether D would be chosen again.
+| What | Predicted | Actual |
+| --- | --- | --- |
+| Time spent (predictions commit to last code commit) | 4 hours | **7 min 9 s** (14:13:25 → 14:20:34) |
+| Lines changed, code + tests + translations | about 250 | **490** (411 added, 79 removed) |
+| … of which application code | | 246 |
+| … of which translation files (59 keys × 3 languages) | | 183 |
+| … of which tests | | 61 |
+| Existing tests broken (98 before) | 0 | **0** |
+| New tests | 3–5 | **6** (104 pass in total) |
+| Untranslated interface text in Russian, `/search` | under 5% | **0%** (0 of 61; was 37 of 61) |
+| Untranslated interface text in Russian, listing page | under 5% | **3%** (1 of 32; was 17 of 32) |
+
+The one string still counted on the listing page is "60 000 UZS". "UZS" is the currency code, which the Russian interface also keeps elsewhere ("Цена в месяц (UZS)"), so it is not missing text. English pages look exactly as before, and switching language now redraws the cards and listing pages in place, including on the Saved page, without losing the trial request form.
+
+Commits on `fix/i18n-listing-cards`:
+
+| Time | Commit | What |
+| --- | --- | --- |
+| 14:13:25 | ce78e6a | Predictions (this record, sections 1–5) |
+| 14:16:28 | c784a51 | Translation keys and formatting helpers |
+| 14:20:01 | 5062ab7 | Cards, listing pages and search text built from keys |
+| 14:20:34 | 9a30297 | Tests |
+
+How the numbers were taken: `git log` and `git diff --shortstat 3b7728e..HEAD -- . ':(exclude)docs'` for time and lines; `npm test` before and after; [`measure-untranslated.js`](measure-untranslated.js) in the demo app in Russian for the effect.
+
+### Would I make the same choice again?
+
+**Yes.** Option D reached the goal (0% and 3% untranslated) without breaking a test, and the application code (246 lines) was close to the 250-line estimate.
+
+What the predictions got wrong, and why:
+
+- **Lines changed were double the estimate.** The estimate covered code but not the data: 59 new keys in three languages added 183 lines, and the tests added 61. Next time, estimate per-language data separately.
+- **Time was far below the 4-hour estimate** because an AI coding assistant wrote the code. The estimate was for a person, so this comparison shows the tool's effect more than the estimate's accuracy. Planning and measuring the baseline before the first commit are not included in the 7 minutes.
+- **The main predicted risk was real.** The automatic translator replaces text it has seen before with its old translation, which would have overwritten the new translated text. Marking generated text so the translator leaves it alone, and redrawing on language change, handled it.
+
+Option B would have been faster but would have left about 40% of the cards in English. A rewrite (E) was not needed to fix what users see. Other pages (the account workspace, the verification forms) still depend on exact-match translation; the same approach can be applied to them page by page.
