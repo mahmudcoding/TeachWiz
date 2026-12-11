@@ -25,6 +25,9 @@ export function t(key) {
   return currentDict[key] ?? englishDict[key] ?? key;
 }
 
+// The language the page is shown in, for number and plural rules.
+export const currentLanguage = () => currentLang;
+
 function rememberEnglishKey(el, attr, value) {
   if (el.getAttribute(attr)) return el.getAttribute(attr);
   const key = englishValueToKey.get(value.trim());
