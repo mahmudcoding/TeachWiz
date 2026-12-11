@@ -99,3 +99,55 @@ Hours are **human** estimates. The AI assistant may write the code faster, and t
 **Not recommended:** doing nothing (4.00), because the weakness is real and unaddressed. A refactor first (3.85) costs more time for a change that is not needed yet.
 
 **Waiting for approval before any code change.**
+
+Approved by the user, then implemented in the commits listed in section 5.
+
+## 5. Implementation (step 5)
+
+Commits on `lab13/proxy-rate-limit`, all after the report commit `60355ab`:
+
+| Commit | Time (from git) | Message |
+|---|---|---|
+| `f700de7` | 14:19:54 | test: TRUST_PROXY limits per forwarded client and ignores spoofed entries |
+| `3d2ef2d` | 14:20:54 | feat: optional TRUST_PROXY hop count for the auth IP limit |
+| `aa7c965` | 14:21:01 | docs: explain TRUST_PROXY and the auth IP limit behind a proxy |
+
+What changed:
+- `src/server.js`: a `clientIp(req, hops)` helper. With `hops = 0` it returns the socket address (today's behaviour). With `hops = N` it returns the entry N places from the right of `X-Forwarded-For`, and falls back to the socket address when that entry is not a valid IP. `createApp` takes `trustProxyHops` (default 0). `parseTrustProxy` accepts `TRUST_PROXY` as a whole number from 0 to 5. The limiter key uses `clientIp`.
+- `test/trust-proxy.test.js`: 4 new tests (listed in section 6). They were committed first and failed before the change, because `parseTrustProxy` did not exist yet (import error).
+- `README.md`: the security section now explains `TRUST_PROXY`, when it is safe to set, and the environment list includes it.
+- No existing test was changed, weakened or deleted. `auth.test.js:167` (forwarded headers untrusted by default) still passes.
+
+## 6. Predicted vs actual (step 6)
+
+**Time.** Measured from git commit timestamps only: the report commit `60355ab` (14:13:35) to the last commit `aa7c965` (14:21:01) is **7 min 26 s**. The test commit took 6 min 19 s from the report commit, the implementation commit took 1 min, and the README commit took 7 s. Work before the report commit (installing git and Node, cloning, the baseline runs) is not in the commit timestamps and is not counted here.
+
+**Lines changed** (from `git diff --numstat main`):
+
+| Part | Predicted | Actual (added / removed) | Note |
+|---|---|---|---|
+| Code (`src/server.js`) | about 30 | 21 / 3 (24 changed) | Close. |
+| Tests (`test/trust-proxy.test.js`) | about 60 | 34 / 0 | Fewer lines than planned: 4 compact tests instead of about 3 plus a larger parse test. |
+| Docs (`README.md`) | about 12 | 2 / 2 (4 changed) | Fewer, because the paragraph replaced an existing sentence in place. |
+| Decision report (`docs/lab13-decision.md`) | not predicted | 101 / 0 | Not part of the feature, so it is listed separately. |
+
+**Tests.**
+
+| Run | Result |
+|---|---|
+| Baseline on `main`, run 1 | 97 pass, 1 fail (`listings carry pricing…`, `bad port`) |
+| Baseline on `main`, run 2 | 98 pass, 0 fail |
+| New tests before the change | 4 fail (import error: `parseTrustProxy` missing) |
+| Full suite after the change (`npm test`, after `aa7c965`) | 102 pass, 0 fail |
+
+No existing test broke, which matches the prediction. The flaky `listings carry pricing…` test passed in the two full runs after the change. Two passes do not prove the flakiness is gone, and its cause is still unknown.
+
+**Big differences and why**
+- **Time: predicted 3 hours, actual 7.5 minutes.** The prediction was a human estimate. An AI wrote the code and tests, so the implementation took minutes. The commit timestamps cannot show time spent on reading, planning and setup before the report commit, so the real total is larger than 7.5 minutes. The gap is mostly because of AI speed, not because the task was easier than expected.
+- **Test lines: 34 against about 60.** The tests were written more compactly than planned.
+- **Predicted risk did not occur.** The main risk was that a wrong `TRUST_PROXY` setting would let clients fake their IP. The tests cover the spoofed-left-entry case and the invalid-entry case. They cannot test a real proxy setup, so that risk is handled by the README warning, not by code.
+
+**Would we make the same choice again?** Yes, with conditions.
+- Yes, because the change is small, the default is unchanged, no package was added, and the existing spoofing test still passes. It solves the shared-IP problem for proxy deployments.
+- Conditions: `TRUST_PROXY` must be set only behind a proxy that overwrites or appends `X-Forwarded-For`. The flaky test should be investigated separately. If the team weights cost much more than security, "do nothing" (4.00 against 4.15) is a reasonable choice, because the gap between the two is small.
+- Caveat on the scores: they are my judgment, and the 0.15 gap between the top two options depends on the weights in section 2.
