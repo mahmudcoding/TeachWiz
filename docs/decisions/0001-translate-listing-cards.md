@@ -73,17 +73,17 @@ Predictions for D, written before any code:
 
 | What | Predicted | Actual |
 | --- | --- | --- |
-| Time spent (predictions commit to last code commit) | 4 hours | **7 min 9 s** (14:13:25 → 14:20:34) |
-| Lines changed, code + tests + translations | about 250 | **490** (411 added, 79 removed) |
-| … of which application code | | 246 |
+| Time spent (predictions commit to last code commit) | 4 hours | **13 min 58 s** (14:13:25 → 14:27:23) |
+| Lines changed, code + tests + translations | about 250 | **493** (413 added, 80 removed) |
+| … of which application code | | 248 |
 | … of which translation files (59 keys × 3 languages) | | 183 |
-| … of which tests | | 61 |
+| … of which tests | | 62 |
 | Existing tests broken (98 before) | 0 | **0** |
 | New tests | 3–5 | **6** (104 pass in total) |
 | Untranslated interface text in Russian, `/search` | under 5% | **0%** (0 of 61; was 37 of 61) |
 | Untranslated interface text in Russian, listing page | under 5% | **3%** (1 of 32; was 17 of 32) |
 
-The one string still counted on the listing page is "60 000 UZS". "UZS" is the currency code, which the Russian interface also keeps elsewhere ("Цена в месяц (UZS)"), so it is not missing text. English pages look exactly as before, and switching language now redraws the cards and listing pages in place, including on the Saved page, without losing the trial request form.
+The one string still counted on the listing page is "60 000 UZS". "UZS" is the currency code, which the Russian interface also keeps elsewhere ("Цена в месяц (UZS)"), so it is not missing text. English pages look exactly as before, and switching language now redraws the cards, listing pages and their loading or error messages in place, including on the Saved page, without losing the trial request form.
 
 Commits on `fix/i18n-listing-cards`:
 
@@ -93,17 +93,22 @@ Commits on `fix/i18n-listing-cards`:
 | 14:16:28 | c784a51 | Translation keys and formatting helpers |
 | 14:20:01 | 5062ab7 | Cards, listing pages and search text built from keys |
 | 14:20:34 | 9a30297 | Tests |
+| 14:21:10 | 7c1dc32 | Results (this section, first version) |
+| 14:26:18 | e6c9710 | Stricter key test |
+| 14:27:23 | e5094bb | Loading and error messages redrawn on a language switch |
+
+The last two commits came after the pull request was opened, from checking my own work: one test missed 5 keys passed through a ternary or a lookup table (all 5 were present; deleting one now makes the test fail), and a page still loading or showing an error kept its old language after a switch. Both fixes are counted in the numbers above.
 
 How the numbers were taken: `git log` and `git diff --shortstat 3b7728e..HEAD -- . ':(exclude)docs'` for time and lines; `npm test` before and after; [`measure-untranslated.js`](measure-untranslated.js) in the demo app in Russian for the effect.
 
 ### Would I make the same choice again?
 
-**Yes.** Option D reached the goal (0% and 3% untranslated) without breaking a test, and the application code (246 lines) was close to the 250-line estimate.
+**Yes.** Option D reached the goal (0% and 3% untranslated) without breaking a test, and the application code (248 lines) was close to the 250-line estimate.
 
 What the predictions got wrong, and why:
 
-- **Lines changed were double the estimate.** The estimate covered code but not the data: 59 new keys in three languages added 183 lines, and the tests added 61. Next time, estimate per-language data separately.
-- **Time was far below the 4-hour estimate** because an AI coding assistant wrote the code. The estimate was for a person, so this comparison shows the tool's effect more than the estimate's accuracy. Planning and measuring the baseline before the first commit are not included in the 7 minutes.
+- **Lines changed were double the estimate.** The estimate covered code but not the data: 59 new keys in three languages added 183 lines, and the tests added 62. Next time, estimate per-language data separately.
+- **Time was far below the 4-hour estimate** because an AI coding assistant wrote the code. The estimate was for a person, so this comparison shows the tool's effect more than the estimate's accuracy. Planning and measuring the baseline before the first commit are not included in the 14 minutes.
 - **The main predicted risk was real.** The automatic translator replaces text it has seen before with its old translation, which would have overwritten the new translated text. Marking generated text so the translator leaves it alone, and redrawing on language change, handled it.
 
 Option B would have been faster but would have left about 40% of the cards in English. A rewrite (E) was not needed to fix what users see. Other pages (the account workspace, the verification forms) still depend on exact-match translation; the same approach can be applied to them page by page.
