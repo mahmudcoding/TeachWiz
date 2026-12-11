@@ -10,6 +10,8 @@ const languages = ['en', 'ru', 'uz'];
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 const dictionaries = Object.fromEntries(await Promise.all(languages.map(async (lang) => [lang, JSON.parse(await read(`../public/locales/${lang}.json`))])));
 const sources = (await Promise.all(['../public/catalog-view.js', '../public/catalog.js'].map(read))).join('\n');
+// tn('card_reviews', n) names a counted text: its keys are the name plus a plural form.
+const countedTexts = new Set([...sources.matchAll(/\btn\('([a-z0-9_]+)'/g)].map((match) => match[1]));
 
 test('templates are filled and unknown placeholders stay as written', () => {
   assert.equal(fill('{count} reviews', { count: 5 }), '5 reviews');
@@ -33,18 +35,17 @@ test('amounts are grouped with spaces in every language', () => {
 });
 
 test('every key the listing and search code uses exists in all three languages', () => {
-  const keys = new Set([...sources.matchAll(/\b(?:t|tf)\('([a-z0-9_]+)'/g)].map((match) => match[1]));
-  for (const match of sources.matchAll(/t\(([a-z]+) \? '([a-z0-9_]+)' : '([a-z0-9_]+)'\)/g)) keys.add(match[2]).add(match[3]);
-  for (const match of sources.matchAll(/t\(mode === 'listing' \? '([a-z0-9_]+)' : '([a-z0-9_]+)'\)/g)) keys.add(match[1]).add(match[2]);
+  // Every 'word_word' string in this code is a locale key, however it reaches t(): directly, through a
+  // ternary or from a lookup table.
+  const keys = new Set([...sources.matchAll(/'([a-z]+(?:_[a-z0-9]+)+)'/g)].map((match) => match[1]).filter((key) => !countedTexts.has(key)));
   assert.ok(keys.size > 30, `found ${keys.size} keys`);
   for (const lang of languages) for (const key of keys) assert.ok(dictionaries[lang][key], `${lang}.${key}`);
 });
 
 test('every counted text has all four plural forms in all three languages', () => {
-  const prefixes = new Set([...sources.matchAll(/\btn\('([a-z0-9_]+)'/g)].map((match) => match[1]));
-  assert.deepEqual([...prefixes].sort(), ['card_reviews', 'search_results', 'search_showing']);
+  assert.deepEqual([...countedTexts].sort(), ['card_reviews', 'search_results', 'search_showing']);
   for (const lang of languages) {
-    for (const prefix of prefixes) for (const form of ['one', 'few', 'many', 'other']) assert.ok(dictionaries[lang][`${prefix}_${form}`], `${lang}.${prefix}_${form}`);
+    for (const prefix of countedTexts) for (const form of ['one', 'few', 'many', 'other']) assert.ok(dictionaries[lang][`${prefix}_${form}`], `${lang}.${prefix}_${form}`);
   }
 });
 
