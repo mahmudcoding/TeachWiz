@@ -1,5 +1,5 @@
 # TeachWiz
-![CI Pipeline](https://github.com/UlugbekBaxtiyorov/TeachWiz/actions/workflows/ci.yml/badge.svg)
+![CI Pipeline](https://github.com/mahmudcoding/TeachWiz/actions/workflows/ci.yml/badge.svg)
 
 **Team PATRIOTS - Roles & Responsibilities**
 * **Akbar:** Team Lead & QA/DevOps (Sprint Planning, CI/CD, Testing)
@@ -116,7 +116,7 @@ This ticket includes a minimal listing submission/moderation flow to enforce the
 
 Unknown input fields, including owner IDs, roles and approval states, are rejected. The session identifies the applicant and reviewer. All new writes use the same Origin, JSON content-type and 8 KiB request-size checks as authentication. Queue refresh loads the next entries after reviews; the UI reports when a queue reaches the 100-entry limit. Use **Refresh status** to reload applications and listings; account access is refreshed when the server reports a role change.
 
-SQLite schema version 6 is applied automatically at startup to fresh and version 1–5 databases without replacing users, password hashes, sessions or rate limits. Version 6 (release 0.3.0) adds the `trial_requests` table. Back up the database before upgrading. Earlier releases reject version 6, so rollback requires the matching database backup rather than running old code against the upgraded database.
+SQLite schema version 7 is applied automatically at startup to fresh and version 1–6 databases without replacing users, password hashes, sessions or rate limits. Version 6 (release 0.3.0) adds the `trial_requests` table, and version 7 (release 0.6.0) adds the `password_resets` table. Back up the database before upgrading. Releases before 0.6.0 reject version 7, so rollback requires the matching database backup rather than running old code against the upgraded database.
 
 ## Security and deployment boundaries
 
