@@ -75,3 +75,29 @@ For C, the prediction with an AI assistant is about 5 minutes from this commit t
 ## 5. Decision: C
 
 C has the best score. It removes the failure in one place, and the tests themselves stay as they are. Its weak point is the list of refused ports: if Node adds a port to its own list, ours must be updated. Fallback: E.
+
+## 6. Predicted vs actual
+
+| | Predicted | Actual |
+| --- | --- | --- |
+| Time, with an AI assistant | about 5 min | **1 min 49 s** |
+| Lines changed | ~45 | **61** (50 added, 11 removed) |
+| Existing tests broken | 0 | **0** |
+| New tests | 1–2 | **3** (111 pass, three runs in a row) |
+| Random failure left | No | **No**, for the 19 ports on the list |
+
+Time runs from the decision commit (8c482e0, 10:41:23) to the fix commit (4dc9532, 10:43:12). Lines come from `git diff`, not counting this document.
+
+The check from section 1, with the first server in `listings.test.js` forced onto port 10080, now passes 5 of 5. The two tests that force a refused port were committed first (cff7392) and failed with `bad port` before the fix.
+
+**Why the estimates missed:**
+
+- **More lines.** The third test was not planned. It checks that `fetch` really refuses every port on our list.
+- **Less time.** Finding the cause was the slow part, and it was done before the decision commit, so the commit times don't include it.
+
+**What is still open:**
+
+- The cause of the original failure on the other computer is still not confirmed.
+- If Node starts refusing another port above 1023, our tests will not notice that it is missing from the list.
+
+**Same choice again? Yes.** C removed the failure without changing how the tests are written. One idea came up too late to be compared: ask `fetch` itself whether it accepts the port, which would need no list but adds a request for every test server.
