@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - Listing cards, listing pages and search results are now fully translated into Uzbek and Russian. Before, much of their text stayed in English: buttons, prices ("450 000 UZS/month"), review counts, levels and filter chips. Counts use each language's plural forms ("125 отзывов"), and switching language redraws the page in place, including loading and error messages, and keeps a half-written trial request. See [decision record 0001](docs/decisions/0001-translate-listing-cards.md) for how this approach was chosen.
+- The password hint on the sign-in page states the 128-character maximum again and follows the language switch. Since 0.4.0 it gave only the minimum and stayed in English.
 
 ## [0.6.0] - 2026-12-05
 
